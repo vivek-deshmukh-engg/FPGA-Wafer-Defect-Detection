@@ -1,144 +1,123 @@
 # Semiconductor Silicon Wafer Defect Detection Using FPGA
 
-A project concept focused on exploring hardware-accelerated inspection of semiconductor wafer images using an FPGA-based processing pipeline.
+An FPGA-oriented image-processing prototype that currently implements a small streaming grayscale threshold primitive and a per-frame candidate counter, with a matching Python reference and a self-checking SystemVerilog testbench.
 
-> **Project status: Concept / documentation stage.** This repository does not yet contain HDL source, a PYNQ/FPGA overlay, a verified image dataset, trained model, synthesis report, timing report, or measured detection results. The architecture and workflow below are proposed development steps, not completed implementation claims.
+> **Honest implementation status:** The repository contains synthesizable RTL primitives, a Python reference implementation, unit tests and an RTL simulation testbench. The current RTL flags pixels darker than a configurable threshold. It is **not** a trained wafer-defect classifier and does not establish that dark pixels correspond to real semiconductor defects. No wafer dataset, trained model, PYNQ overlay, AXI interface, synthesis report, timing report or hardware test result is included yet.
 
-## 1. Problem statement
+## 1. Current scope
 
-Wafer inspection images may contain visual patterns associated with scratches, particles, contamination, pattern irregularities or other process-related defects. Manual inspection and software-based image processing can be time-consuming for large image volumes. FPGA hardware offers parallel processing and predictable pipeline execution, but the design must be evaluated for accuracy, resource use and throughput.
+The first implementation milestone is deliberately small: verify the pixel streaming and counting behavior before choosing a dataset-specific defect algorithm.
 
-## 2. Project objectives
+Implemented:
+- 8-bit grayscale pixel threshold comparator.
+- Validity signal for each streamed pixel.
+- Candidate pixel flag when pixel intensity is below the configured threshold.
+- 32-bit per-frame candidate counter.
+- Frame-start counter reset.
+- Python reference implementation with matching threshold behavior.
+- SystemVerilog testbench for threshold boundary cases and counter reset.
+- GitHub Actions workflow for Python tests and Icarus Verilog simulation.
 
-- Identify a suitable public or permission-cleared wafer-map/image dataset.
-- Define defect classes and a consistent annotation format.
-- Establish a software baseline for image pre-processing and classification.
-- Design a hardware-friendly processing pipeline.
-- Map selected operations to FPGA logic or a programmable SoC platform.
-- Compare hardware results with the software reference implementation.
-
-## 3. Proposed system flow
+## 2. RTL architecture
 
 ```text
-Wafer image / wafer map
-          |
-          v
-Input validation and pre-processing
-          |
-          v
-Feature extraction / candidate-region generation
-          |
-          v
-FPGA processing pipeline
-          |
-          v
-Defect class / anomaly indication
-          |
-          v
-Result visualization and performance report
+8-bit grayscale pixel stream
+           |
+           v
+   pixel_threshold_detector
+           |
+     dark pixel candidate
+           |
+           v
+      wafer_defect_core
+           |
+           +--> defect_valid
+           +--> defect_pixel
+           +--> frame_defect_count
 ```
 
-The actual algorithm must be selected after inspecting the dataset. Possible approaches to evaluate include classical image processing, feature-based classification, compact CNN inference or anomaly detection. No particular model is claimed to be implemented yet.
+The detector uses a simple comparison:
 
-## 4. Proposed development stages
+```text
+candidate = pixel_valid AND (pixel_data < dark_threshold)
+```
 
-### Stage A — Dataset and problem definition
+The threshold is an input so it can be changed by a future register/control interface. The current RTL does not perform image normalization, neighborhood filtering, connected-component analysis, defect localization or defect-class classification.
 
-- Record dataset source, license, image dimensions and class distribution.
-- Inspect class imbalance, image quality and annotation reliability.
-- Split data into training, validation and test sets without leakage.
-- Define whether the task is classification, segmentation, localization or anomaly detection.
-
-### Stage B — Software reference
-
-- Build a reproducible Python baseline.
-- Document resizing, normalization and augmentation.
-- Record per-class precision, recall, F1-score and confusion matrix.
-- Freeze a test set for fair hardware comparison.
-
-### Stage C — FPGA architecture
-
-Candidate hardware blocks may include:
-
-- Image input and buffering.
-- Pixel normalization and window generation.
-- Parallel convolution or feature extraction.
-- Activation / threshold operations.
-- Pooling or reduction.
-- Classification output and result interface.
-
-These blocks are options for architectural exploration. The final design depends on the selected model, FPGA family, available memory and toolchain.
-
-### Stage D — Hardware validation
-
-- Verify fixed-point or quantized arithmetic against the software reference.
-- Run simulation and compare intermediate outputs.
-- Synthesize and implement the design.
-- Record LUT, FF, BRAM, DSP utilization, clock frequency and timing slack.
-- Measure latency and throughput using a documented test setup.
-
-## 5. Candidate platform and tools
-
-The exact FPGA board and tool versions are not yet recorded in this repository. If a PYNQ-Z2 / Zynq platform is selected, document the board revision, Vivado version, PYNQ image and Python environment before implementation. Do not assume compatibility across tool versions.
-
-Potential tools to evaluate:
-
-- Python and a numerical/image-processing library for the reference model.
-- Verilog or VHDL for custom hardware blocks.
-- Vivado for synthesis and implementation on supported Xilinx devices.
-- PYNQ only if the selected board and runtime support the required overlay workflow.
-
-## 6. Evaluation metrics
-
-| Category | Metrics |
-|---|---|
-| Detection quality | Accuracy, precision, recall, F1-score; IoU if segmentation is used |
-| Hardware cost | LUT, FF, BRAM, DSP utilization |
-| Timing | Clock frequency, critical path, timing slack |
-| Performance | End-to-end latency and images/second |
-| Numerical agreement | Difference between software and FPGA outputs |
-
-No accuracy, speedup or resource-utilization numbers are claimed until measured on the target hardware.
-
-## 7. Proposed repository structure
+## 3. Repository structure
 
 ```text
 FPGA-Wafer-Defect-Detection/
-├── README.md
-├── docs/
-│   ├── dataset.md
-│   ├── algorithm.md
-│   ├── architecture.md
-│   └── implementation-notes.md
-├── dataset/
-│   └── README.md
-├── software_reference/
 ├── rtl/
-├── constraints/
+│   ├── pixel_threshold_detector.sv
+│   └── wafer_defect_core.sv
 ├── simulation/
-├── notebooks/
-├── reports/
-└── results/
+│   └── tb_wafer_defect_core.sv
+├── software_reference/
+│   └── threshold_reference.py
+├── tests/
+│   └── test_threshold_reference.py
+├── docs/
+├── Makefile
+└── README.md
 ```
 
-## 8. Risks and engineering considerations
+## 4. Run the verification
 
-- Dataset labels may not represent real production defect distributions.
-- Train/test leakage can inflate reported performance.
-- Quantization and fixed-point arithmetic can reduce model accuracy.
-- FPGA memory bandwidth may become the bottleneck.
-- A successful simulation does not prove timing closure or board-level operation.
-- Defect detection must be validated by domain experts before any manufacturing use.
+### Python reference tests
 
-## 9. Immediate next steps
+Requires Python 3.10 or later:
 
-1. Select and cite a dataset with clear usage rights.
-2. Define the defect classes and task type.
-3. Train or implement a software baseline.
-4. Select the exact FPGA board and toolchain.
-5. Choose a hardware-friendly algorithm and document numeric precision.
-6. Build RTL modules incrementally with testbenches.
-7. Publish synthesis, timing and accuracy results with reproducible commands.
+```bash
+python -m unittest discover -s tests -v
+```
+
+### RTL simulation
+
+Install Icarus Verilog, then run:
+
+```bash
+make rtl-test
+```
+
+The testbench checks pixels below, equal to and above the threshold, verifies the candidate count, and checks that `frame_start` resets the counter.
+
+### Run both
+
+```bash
+make test
+```
+
+GitHub Actions runs the Python tests and RTL simulation on pushes and pull requests. Check the Actions tab for the actual run result.
+
+## 5. Target platform and PYNQ-Z7 integration
+
+The intended direction is to evaluate this core on a PYNQ-Z7 / Zynq platform. The repository does not yet contain a board-specific block design or PYNQ overlay.
+
+Before hardware deployment, the design still needs:
+1. A defined image source and pixel format.
+2. A documented clock and reset strategy.
+3. A control/data interface, such as an AXI4-Lite control wrapper and an appropriate streaming or DMA path.
+4. Buffering and frame-boundary handling.
+5. Vivado synthesis/implementation and timing closure.
+6. A PYNQ Python driver or overlay integration.
+7. Comparison against a software reference on the same input frames.
+
+## 6. Why this is not yet a wafer defect classifier
+
+A fixed grayscale threshold can flag dark regions caused by illumination, image exposure, wafer pattern, contamination, scratches or background artifacts. It cannot distinguish these causes by itself. Real wafer defect detection needs a defined dataset, defect taxonomy, image acquisition conditions, annotation protocol and evaluation split.
+
+No accuracy, defect recall, throughput, latency, LUT/FF/BRAM/DSP utilization or speedup numbers are claimed.
+
+## 7. Next engineering milestones
+
+1. Select a permission-cleared wafer map/image dataset and record its license.
+2. Define the task: classification, segmentation, localization or anomaly detection.
+3. Build a Python image-processing baseline and dataset inspection report.
+4. Decide how image intensity will be normalized and how candidate regions will be filtered.
+5. Extend the RTL with line buffers or window logic only after the software algorithm is justified.
+6. Add simulation vectors derived from representative images.
+7. Integrate with PYNQ-Z7 and publish synthesis, timing, resource and end-to-end performance results.
 
 ## Author
 
